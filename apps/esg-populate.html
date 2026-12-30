@@ -6,6 +6,7 @@
 <meta name="description" content="Spider organizations' published material into the ESG corpus.">
 <link rel="icon" href="esg-populate.svg">
 <title>ESG — Populate</title>
+<script src="/api/v1/apps-runtime/gateway.js"></script>
 <style>
   :root{
     --bg:#f6f6f7; --panel:#fff; --ink:#16181d; --muted:#6b7280; --line:#e3e5e9;
@@ -149,7 +150,7 @@ https://www.ricoh.co.uk/</textarea>
     <p>Writes go through two fixed endpoints; reads through named views
     (<code>POST /api/v1/views/{name}/invoke</code>). The browser never sends Cypher.</p>
     <ul>
-      <li><b>crawl</b> tool (<code>POST /api/v1/tools/crawl</code>, args <code>url</code>,
+      <li><b>crawl</b> tool (<code>gateway.fetch.crawl</code>, args <code>url</code>,
       <code>hint</code>, <code>max_pages</code>) — lists the pages under a domain, ranked by the crawl
       hint. Pages matching an exclusion pattern are dropped before any fetch; include hints only
       reorder.</li>
@@ -235,7 +236,6 @@ const api = async (path, body) => {
   if (json && json.error) throw new Error(json.error);
   return json ?? {};
 };
-const tool = (name, args) => api(`/api/v1/tools/${encodeURIComponent(name)}`, args);
 const view = async (name, args) => {
   const r = await fetch(`/api/v1/views/${encodeURIComponent(name)}/invoke`, {
     method: 'POST', headers: {'Content-Type': 'application/json'}, credentials: 'same-origin',
@@ -256,7 +256,7 @@ const ingestUrl = (url, domain) =>
   api('/api/v1/documents/url', {url, fromOrgDomain: domain, tags: ['esg']});
 
 const logEl = document.getElementById('log');
-const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const say = (msg, cls) => {
   const s = document.createElement('span');
   if (cls) s.className = cls;
@@ -299,9 +299,8 @@ function applyPolicy(pages) {
 }
 
 // The crawl tool returns pages separated by a rule, each headed '# title' then its url.
-// The gateway wraps a successful tool result as {result: <value>}; older shapes used text/content.
-function parsePages(envelope) {
-  const body = envelope.result ?? envelope.text ?? envelope.content ?? '';
+function parsePages(result) {
+  const body = result ?? '';
   const text = typeof body === 'string' ? body : JSON.stringify(body);
   const seen = new Set();
   return text.split('\n\n---\n\n').map(block => {
@@ -341,7 +340,7 @@ async function refreshCoverage() {
     const cols = ['domain', 'documents', 'chunks'];
     tbody.innerHTML = '<tr>' + cols.map(c => `<th>${c}</th>`).join('') + '</tr>' +
       rows.map(r => '<tr>' + cols.map((c, i) =>
-        `<td${i ? ' class="n"' : ''}>${r[c] ?? ''}</td>`).join('') + '</tr>').join('');
+        `<td${i ? ' class="n"' : ''}>${esc(r[c])}</td>`).join('') + '</tr>').join('');
   } catch (e) {
     tbody.innerHTML = `<tr><td class="dim">coverage unavailable: ${esc(e.message)}</td></tr>`;
   }
@@ -425,7 +424,7 @@ document.getElementById('go').addEventListener('click', async () => {
     let pages = [], startUrl = null;
     for (const candidate of [`https://${t.domain}`, `https://www.${t.domain}`]) {
       try {
-        const got = parsePages(await tool('crawl', {url: candidate, hint: POLICY.crawlHint, max_pages: maxPages}));
+        const got = parsePages(await gateway.fetch.crawl({url: candidate, hint: POLICY.crawlHint, max_pages: maxPages}));
         if (got.length) { pages = got; startUrl = candidate; break; }
         say(`  ${candidate} — crawled but no page carried a url`, 'dim');
       } catch (e) {
