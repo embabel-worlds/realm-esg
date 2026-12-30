@@ -265,7 +265,7 @@ const loadCatalogue = async () => {
     FRAMEWORKS = c.frameworks || [];
   } catch (e) { /* falls back to the raw id */ }
 };
-const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const paint = (tbl, head, rows) => {
   const b = el(tbl).querySelector('tbody');
   if (!rows.length) { b.innerHTML = `<tr><td class="empty">nothing to show — populate this domain first</td></tr>`; return; }
