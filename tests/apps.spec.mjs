@@ -12,7 +12,9 @@ import { chromium } from 'playwright';
 
 const apps = join(dirname(fileURLToPath(import.meta.url)), '..', 'apps');
 const MARKED = `x'"><img src=x onerror="window.ran=1">`;
-const CRAWLED = 'Crawled 2 page(s) starting from https://acme.test:\n\n# Home\nhttps://acme.test/\n\nHello\n\n---\n\n# Report\nhttps://acme.test/report#top\n\nScope 1';
+/* What the appliance's crawl tool answers for a site of two pages, and of one: its own output, captured. */
+const CRAWLED = 'Crawled 2 page(s) starting from https://acme.test:\n\n# Home\nhttps://acme.test/\n\nHello\n\n---\n\n# Report\nhttps://acme.test/report\n\nScope 1\n\n---\n\nScope 2';
+const CRAWLED_ONE = 'Crawled 1 page(s) starting from https://acme.test:\n\n# Home\nhttps://acme.test/\n\nHello';
 
 /** Opens the page with `crawl` as the gateway's crawl and hands over what it asked for and posted. */
 async function populate(crawl, check) {
@@ -36,7 +38,7 @@ async function populate(crawl, check) {
       await page.locator('#domains').fill('acme.test');
       await page.locator('#delay').fill('0');
       await page.locator('#go').click();
-      await page.waitForFunction(() => !document.getElementById('go').disabled);
+      await page.waitForFunction(() => /document\(s\) ingested, \d+ observation/.test(document.getElementById('log').textContent) && !document.getElementById('go').disabled);
       return page.evaluate(() => window.asked);
     } });
     assert.deepEqual(errors, []);
@@ -56,7 +58,14 @@ test('a domain is crawled through the gateway and its pages are ingested', () =>
   assert.deepEqual(Object.keys(first).sort(), ['hint', 'max_pages', 'url']);
   assert.ok(posted.length > 0);
   assert.deepEqual([...new Set(posted.map(([path]) => path))], ['/api/v1/documents/url']);
-  assert.ok(posted.some(([, body]) => body.url === 'https://acme.test/report' && body.fromOrgDomain === 'acme.test'));
+  assert.deepEqual(posted.map(([, body]) => body.url).sort(), ['https://acme.test/', 'https://acme.test/report'], 'every page crawled, the first one too');
+  assert.ok(posted.every(([, body]) => body.fromOrgDomain === 'acme.test'));
+}));
+
+test('a site of one page is ingested', () => populate(`return ${JSON.stringify(CRAWLED_ONE)};`, async ({ page, go, posted }) => {
+  assert.equal((await go()).length, 1);
+  assert.deepEqual(posted.map(([, body]) => body.url), ['https://acme.test/']);
+  assert.doesNotMatch(await page.locator('#log').textContent(), /no page carried a url/);
 }));
 
 test('a crawl that fails says why', () => populate("throw new Error('tool crawl error: refused');", async ({ page, go }) => {

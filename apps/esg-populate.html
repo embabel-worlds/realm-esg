@@ -298,12 +298,14 @@ function applyPolicy(pages) {
   return {kept, dropped};
 }
 
-// The crawl tool returns pages separated by a rule, each headed '# title' then its url.
+// The crawl tool answers one line saying what it crawled, a blank line, then the pages separated by a
+// rule, each headed '# title' then its url.
 function parsePages(result) {
   const body = result ?? '';
   const text = typeof body === 'string' ? body : JSON.stringify(body);
+  const pages = text.startsWith('Crawled ') ? text.slice(text.indexOf('\n\n') + 2) : text;
   const seen = new Set();
-  return text.split('\n\n---\n\n').map(block => {
+  return pages.split('\n\n---\n\n').map(block => {
     const lines = block.trim().split('\n');
     if (lines.length < 2 || !lines[1].startsWith('http')) return null;
     // A fragment is the same page: #content and #footer are not two more documents to fetch.
